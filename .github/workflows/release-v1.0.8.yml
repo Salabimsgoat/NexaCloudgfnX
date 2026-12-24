@@ -1,0 +1,57 @@
+name: Release v1.0.8
+
+# Cria/atualiza a Release v1.0.8 do NexaCloudgfnX (Windows + Linux).
+# Idempotente. URLs do armazenamento Muse validas ate 2026-12-26.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/release-v1.0.8.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar e conferir os assets 1.0.8
+        run: |
+          set -euo pipefail
+          mkdir -p assets && cd assets
+          curl -fL --retry 3 -o NexaCloudgfnX-1.0.8-windows-x64-portable.zip "https://muse.ai/files/1296667110206185/1173535908991217/u82ig94zhbzvxfphclfpaa2j/NexaCloudgfnX-1.0.8-windows-x64-portable.zip"
+          curl -fL --retry 3 -o NexaCloudgfnX-1.0.8-x86_64.AppImage "https://muse.ai/files/1296667110206185/1921096315908906/11zbvsx6amnl8wgikzyijkl6/NexaCloudgfnX-1.0.8-x86_64.AppImage"
+          curl -fL --retry 3 -o NexaCloudgfnX-1.0.8-fonte.tar.gz "https://muse.ai/files/1296667110206185/1051036697339911/wpnsrxo0gs7q1y5cqvgcvx7k/NexaCloudgfnX-1.0.8-fonte.tar.gz"
+          curl -fL --retry 3 -o SHA256SUMS.txt "https://muse.ai/files/1296667110206185/2051231392211064/o54ceis5wystyv64nsk7ehtm/SHA256SUMS.txt"
+          echo "fccf51a0773aea2dd4acd44fac4bd7144a750881a685128c5fdcbafbe88cadbb  SHA256SUMS.txt" | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+          ls -la
+
+      - name: Publicar v1.0.8
+        run: |
+          set -euo pipefail
+          TITLE="NexaCloudgfnX 1.0.8 — Windows + Linux"
+          if gh release view v1.0.8 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload v1.0.8 --repo "$GITHUB_REPOSITORY" --clobber assets/*
+            gh release edit v1.0.8 --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" \
+              --notes-file .github/release-notes-v1.0.8.md \
+              --prerelease=false \
+              --latest
+          else
+            gh release create v1.0.8 \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --latest \
+              --title "$TITLE" \
+              --notes-file .github/release-notes-v1.0.8.md \
+              assets/*
+          fi
+          gh release view v1.0.8 --repo "$GITHUB_REPOSITORY" --json name,isPrerelease,assets \
+            --jq '{name,isPrerelease,assets:[.assets[].name]}'
