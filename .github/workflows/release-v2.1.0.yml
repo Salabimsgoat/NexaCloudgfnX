@@ -1,0 +1,112 @@
+name: Release v2.1.0
+
+# Cria/atualiza a Release v2.1.0 conjunta do NexaCloudgfnX:
+# Linux 2.1.0 + Windows 2.1.0 + Android 0.1.0 (sessao web oficial,
+# nao nativo) na MESMA release, final (Latest).
+# Idempotente: rodar de novo so substitui assets de mesmo nome
+# (--clobber), nunca apaga asset existente, e reedita titulo/notas.
+# URLs do armazenamento Muse validas ate 2026-12-28 22:24 UTC
+# (19:24 de Brasilia); qualquer pessoa com o link acessa ate expirar.
+# Depois disso, re-subir os 7 arquivos e trocar as URLs abaixo
+# (e o SHA256SUMS_SHA256 se o SHA256SUMS.txt mudar).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/release-v2.1.0.yml"
+      - ".github/release-notes-v2.1.0.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-v2.1.0
+  cancel-in-progress: false
+
+env:
+  TAG: v2.1.0
+  TITLE: "NexaCloudgfnX 2.1.0 — Advanced Performance Engine"
+  # conjunto completo (Linux+Windows+Android): release final, Latest
+  PRERELEASE: "false"
+  LINUX_APPIMAGE_URL: "https://muse.ai/files/1296667110206185/1157098917157234/bdqduu1m6ayiv8c85508x2zm/NexaCloudgfnX-2.1.0-x86_64.AppImage"
+  WINDOWS_ZIP_URL: "https://muse.ai/files/1296667110206185/1711057943838329/fo62zirzx3zmmm4az6olr7de/NexaCloudgfnX-2.1.0-windows-x64-portable.zip"
+  ANDROID_APK_URL: "https://muse.ai/files/1296667110206185/1757807222850491/xneaba0pj9zqw52fva3usrl8/NexaCloud-Android-0.1.0.apk"
+  FONTE_URL: "https://muse.ai/files/1296667110206185/1237321391960959/qrcwq3l0a23qh86pr11nsyx4/NexaCloudgfnX-2.1.0-fonte.tar.gz"
+  ANDROID_FONTE_URL: "https://muse.ai/files/1296667110206185/1052333007169953/645xnsdb1eoqpr59g42y7x3h/NexaCloud-Android-0.1.0-fonte.tar.gz"
+  PREVIEW_LINUX_URL: "https://muse.ai/files/1296667110206185/1843828380256660/uy8cfzj5rpq6qrjzq2rgo9s0/preview-2.1.0-linux.png"
+  SHA256SUMS_URL: "https://muse.ai/files/1296667110206185/3448722258654843/j7htlpuabxmav457udv5txmy/SHA256SUMS.txt"
+  SHA256SUMS_SHA256: "44762227c5b1e4ae47f894915747b88946ba1181265000182869830df4900f29"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar e conferir os assets 2.1.0
+        run: |
+          set -euo pipefail
+          mkdir -p assets && cd assets
+          baixar() { # $1 = url (vazia pula)
+            if [ -n "$1" ]; then
+              curl -fL --retry 3 -O "$1"
+            else
+              echo "pulando asset ainda nao disponivel"
+            fi
+          }
+          baixar "$LINUX_APPIMAGE_URL"
+          baixar "$WINDOWS_ZIP_URL"
+          baixar "$ANDROID_APK_URL"
+          baixar "$FONTE_URL"
+          baixar "$ANDROID_FONTE_URL"
+          baixar "$PREVIEW_LINUX_URL"
+          curl -fL --retry 3 -o SHA256SUMS.txt "$SHA256SUMS_URL"
+          echo "$SHA256SUMS_SHA256  SHA256SUMS.txt" | sha256sum -c -
+          # SHA256SUMS conjunto: lista exatamente os 6 arquivos acima;
+          # qualquer divergencia quebra aqui de proposito
+          sha256sum -c SHA256SUMS.txt
+          ls -la
+
+      - name: Publicar/atualizar v2.1.0 (idempotente)
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber assets/*
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+                --title "$TITLE" \
+                --notes-file .github/release-notes-v2.1.0.md \
+                --prerelease=true
+            else
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+                --title "$TITLE" \
+                --notes-file .github/release-notes-v2.1.0.md \
+                --prerelease=false \
+                --latest
+            fi
+          else
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release create "$TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --prerelease \
+                --title "$TITLE" \
+                --notes-file .github/release-notes-v2.1.0.md \
+                assets/*
+            else
+              gh release create "$TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --latest \
+                --title "$TITLE" \
+                --notes-file .github/release-notes-v2.1.0.md \
+                assets/*
+            fi
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json name,isPrerelease,url,assets \
+            --jq '{name,isPrerelease,url,assets:[.assets[]|{name,size}]}'
